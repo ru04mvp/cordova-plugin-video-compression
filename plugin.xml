@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plugin xmlns="http://apache.org/cordova/ns/plugins/1.0"
+        id="cordova-plugin-video-compression"
+        version="1.0.0">
+    <name>Video Compression</name>
+    <description>Cordova plugin for video compression with progress callback</description>
+    <license>MIT</license>
+    <keywords>cordova,video,compression,android,ios,progress</keywords>
+    <engines>
+        <engine name="cordova" version=">=3.0.0" />
+    </engines>
+    <js-module src="www/VideoCompression.js" name="VideoCompression">
+        <clobbers target="VideoCompression" />
+    </js-module>
+    <platform name="android">
+        <config-file target="res/xml/config.xml" parent="/*">
+            <feature name="VideoCompression">
+                <param name="android-package" value="com.chatisfy.videocompression.VideoCompression"/>
+            </feature>
+        </config-file>
+        <source-file src="src/android/VideoCompression.java"
+                    target-dir="src/com/chatisfy/videocompression" />
+        <config-file target="AndroidManifest.xml" parent="/manifest">
+            <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+            <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+            <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+            <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+        </config-file>
+        <framework src="src/android/build.gradle" custom="true" type="gradleReference" />
+    </platform>
+    <platform name="ios">
+        <config-file target="config.xml" parent="/*">
+            <feature name="VideoCompression">
+                <param name="ios-package" value="VideoCompression"/>
+            </feature>
+        </config-file>
+        <header-file src="src/ios/VideoCompression.h" />
+        <source-file src="src/ios/VideoCompression.m" />
+        <config-file target="*-Info.plist" parent="NSPhotoLibraryUsageDescription">
+            <string>需要存取相簿來壓縮影片檔案</string>
+        </config-file>
+    </platform>
+</plugin>

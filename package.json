@@ -1,0 +1,35 @@
+{
+    "name": "cordova-plugin-video-compression",
+    "version": "1.0.0",
+    "description": "Cordova plugin for video compression with progress callback support",
+    "main": "www/VideoCompression.js",
+    "scripts": {
+        "test": "echo \"Error: no test specified\" && exit 1"
+    },
+    "keywords": [
+        "cordova",
+        "video",
+        "compression",
+        "android",
+        "ios",
+        "progress",
+        "callback"
+    ],
+    "author": "CHATISFY Team",
+    "license": "MIT",
+    "cordova": {
+        "id": "cordova-plugin-video-compression",
+        "platforms": [
+            "android",
+            "ios"
+        ]
+    },
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/chatisfy/cordova-plugin-video-compression.git"
+    },
+    "bugs": {
+        "url": "https://github.com/chatisfy/cordova-plugin-video-compression/issues"
+    },
+    "homepage": "https://github.com/chatisfy/cordova-plugin-video-compression#readme"
+}

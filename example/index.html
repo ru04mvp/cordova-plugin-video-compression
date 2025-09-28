@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video Compression Plugin Example</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+
+        .section {
+            margin: 20px 0;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+
+        button:hover {
+            background-color: #0056b3;
+        }
+
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 20px;
+            background-color: #f0f0f0;
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background-color: #007bff;
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+
+        .log {
+            background-color: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 5px;
+            padding: 10px;
+            height: 200px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+
+        .info-item {
+            margin: 5px 0;
+            padding: 5px;
+            background-color: #e9ecef;
+            border-radius: 3px;
+        }
+
+        input[type="file"] {
+            margin: 10px 0;
+        }
+
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+        }
+
+        .status.success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .status.error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .status.info {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>Video Compression Plugin 範例</h1>
+
+        <div class="section">
+            <h3>1. 選擇影片檔案</h3>
+            <input type="file" id="videoFile" accept="video/*">
+            <div id="fileInfo" style="display: none;">
+                <div class="info-item">檔案名稱: <span id="fileName"></span></div>
+                <div class="info-item">檔案大小: <span id="fileSize"></span> MB</div>
+                <div class="info-item">檔案路徑: <span id="filePath"></span></div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h3>2. 壓縮選項</h3>
+            <div>
+                <label>最大檔案大小 (MB): </label>
+                <input type="number" id="maxSize" value="10" min="1" max="100">
+            </div>
+            <div>
+                <label>壓縮品質: </label>
+                <input type="range" id="quality" min="0.1" max="1.0" step="0.1" value="0.8">
+                <span id="qualityValue">0.8</span>
+            </div>
+            <div>
+                <label>輸出寬度: </label>
+                <input type="number" id="width" value="0" min="0" placeholder="0 = 自動計算">
+            </div>
+            <div>
+                <label>輸出高度: </label>
+                <input type="number" id="height" value="0" min="0" placeholder="0 = 自動計算">
+            </div>
+        </div>
+
+        <div class="section">
+            <h3>3. 壓縮控制</h3>
+            <button id="compressBtn" onclick="compressVideo()" disabled>開始壓縮</button>
+            <button id="cancelBtn" onclick="cancelCompression()" disabled>取消壓縮</button>
+            <button id="getInfoBtn" onclick="getVideoInfo()" disabled>獲取影片資訊</button>
+            <button id="cleanupBtn" onclick="cleanupFiles()" disabled>清理檔案</button>
+        </div>
+
+        <div class="section">
+            <h3>4. 壓縮進度</h3>
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <div id="progressText">0%</div>
+        </div>
+
+        <div class="section">
+            <h3>5. 壓縮結果</h3>
+            <div id="result" class="status" style="display: none;"></div>
+        </div>
+
+        <div class="section">
+            <h3>6. 操作日誌</h3>
+            <div class="log" id="log"></div>
+            <button onclick="clearLog()">清除日誌</button>
+        </div>
+    </div>
+
+    <script type="text/javascript" src="cordova.js"></script>
+    <script type="text/javascript">
+        let selectedFile = null;
+        let compressedFilePath = null;
+
+        // 初始化
+        document.addEventListener('deviceready', function () {
+            log('設備已準備就緒');
+            setupEventListeners();
+        }, false);
+
+        function setupEventListeners () {
+            // 檔案選擇
+            document.getElementById('videoFile').addEventListener('change', function (e) {
+                const file = e.target.files[0];
+                if (file) {
+                    selectedFile = file;
+                    displayFileInfo(file);
+                    enableButtons();
+                }
+            });
+
+            // 品質滑桿
+            document.getElementById('quality').addEventListener('input', function (e) {
+                document.getElementById('qualityValue').textContent = e.target.value;
+            });
+        }
+
+        function displayFileInfo (file) {
+            const fileInfo = document.getElementById('fileInfo');
+            const fileName = document.getElementById('fileName');
+            const fileSize = document.getElementById('fileSize');
+            const filePath = document.getElementById('filePath');
+
+            fileName.textContent = file.name;
+            fileSize.textContent = (file.size / 1024 / 1024).toFixed(2);
+            filePath.textContent = file.webkitRelativePath || file.name;
+
+            fileInfo.style.display = 'block';
+        }
+
+        function enableButtons () {
+            document.getElementById('compressBtn').disabled = false;
+            document.getElementById('getInfoBtn').disabled = false;
+        }
+
+        function compressVideo () {
+            if (!selectedFile) {
+                showStatus('請先選擇影片檔案', 'error');
+                return;
+            }
+
+            const maxSize = parseInt(document.getElementById('maxSize').value);
+            const quality = parseFloat(document.getElementById('quality').value);
+            const width = parseInt(document.getElementById('width').value) || 0;
+            const height = parseInt(document.getElementById('height').value) || 0;
+
+            log(`開始壓縮影片: ${selectedFile.name}`);
+            log(`選項: maxSize=${maxSize}MB, quality=${quality}, width=${width}, height=${height}`);
+
+            // 禁用按鈕
+            document.getElementById('compressBtn').disabled = true;
+            document.getElementById('cancelBtn').disabled = false;
+
+            // 重置進度
+            updateProgress(0);
+
+            // 調用壓縮插件
+            VideoCompression.compressVideo(
+                selectedFile.webkitRelativePath || selectedFile.name,
+                {
+                    maxSizeMB: maxSize,
+                    quality: quality,
+                    width: width,
+                    height: height
+                },
+                function (progress) {
+                    updateProgress(progress);
+                    log(`壓縮進度: ${progress}%`);
+                },
+                function (result) {
+                    log('壓縮完成');
+                    log(`結果: ${JSON.stringify(result, null, 2)}`);
+
+                    if (result.success) {
+                        compressedFilePath = result.outputPath;
+                        showStatus(`壓縮成功！原始大小: ${result.originalSize}MB, 壓縮後大小: ${result.compressedSize}MB`, 'success');
+                        document.getElementById('cleanupBtn').disabled = false;
+                    } else {
+                        showStatus('壓縮失敗', 'error');
+                    }
+
+                    // 重新啟用按鈕
+                    document.getElementById('compressBtn').disabled = false;
+                    document.getElementById('cancelBtn').disabled = true;
+                },
+                function (error) {
+                    log(`壓縮錯誤: ${error}`);
+                    showStatus(`壓縮失敗: ${error}`, 'error');
+
+                    // 重新啟用按鈕
+                    document.getElementById('compressBtn').disabled = false;
+                    document.getElementById('cancelBtn').disabled = true;
+                }
+            );
+        }
+
+        function cancelCompression () {
+            log('取消壓縮...');
+            VideoCompression.cancelCompression(
+                function () {
+                    log('壓縮已取消');
+                    showStatus('壓縮已取消', 'info');
+                    document.getElementById('compressBtn').disabled = false;
+                    document.getElementById('cancelBtn').disabled = true;
+                },
+                function (error) {
+                    log(`取消壓縮失敗: ${error}`);
+                    showStatus(`取消失敗: ${error}`, 'error');
+                }
+            );
+        }
+
+        function getVideoInfo () {
+            if (!selectedFile) {
+                showStatus('請先選擇影片檔案', 'error');
+                return;
+            }
+
+            log('獲取影片資訊...');
+            VideoCompression.getVideoInfo(
+                selectedFile.webkitRelativePath || selectedFile.name,
+                function (info) {
+                    log(`影片資訊: ${JSON.stringify(info, null, 2)}`);
+                    showStatus(`影片資訊: ${info.width}x${info.height}, 時長: ${info.duration}ms`, 'info');
+                },
+                function (error) {
+                    log(`獲取影片資訊失敗: ${error}`);
+                    showStatus(`獲取影片資訊失敗: ${error}`, 'error');
+                }
+            );
+        }
+
+        function cleanupFiles () {
+            if (!compressedFilePath) {
+                showStatus('沒有壓縮檔案需要清理', 'info');
+                return;
+            }
+
+            log(`清理檔案: ${compressedFilePath}`);
+            VideoCompression.cleanupTempFiles(
+                compressedFilePath,
+                function () {
+                    log('檔案清理完成');
+                    showStatus('檔案清理完成', 'success');
+                    document.getElementById('cleanupBtn').disabled = true;
+                    compressedFilePath = null;
+                },
+                function (error) {
+                    log(`清理檔案失敗: ${error}`);
+                    showStatus(`清理失敗: ${error}`, 'error');
+                }
+            );
+        }
+
+        function updateProgress (progress) {
+            document.getElementById('progressFill').style.width = progress + '%';
+            document.getElementById('progressText').textContent = progress + '%';
+        }
+
+        function showStatus (message, type) {
+            const result = document.getElementById('result');
+            result.textContent = message;
+            result.className = `status ${type}`;
+            result.style.display = 'block';
+        }
+
+        function log (message) {
+            const logElement = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            logElement.innerHTML += `[${timestamp}] ${message}\n`;
+            logElement.scrollTop = logElement.scrollHeight;
+        }
+
+        function clearLog () {
+            document.getElementById('log').innerHTML = '';
+        }
+    </script>
+</body>
+
+</html>
