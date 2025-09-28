@@ -23,7 +23,7 @@ cordova plugin add /path/to/cordova-plugin-video-compression
 ### 方法 2：從 Git 倉庫安裝
 
 ```bash
-cordova plugin add https://github.com/chatisfy/cordova-plugin-video-compression.git
+cordova plugin add https://github.com/ru04mvp/cordova-plugin-video-compression.git
 ```
 
 ## 使用方法

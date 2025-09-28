@@ -13,15 +13,6 @@ import android.media.MediaMuxer;
 import android.media.MediaFormat;
 import android.media.MediaMetadataRetriever;
 import android.util.Log;
-import android.util.Size;
-
-import androidx.media3.common.MediaItem;
-import androidx.media3.common.MimeTypes;
-import androidx.media3.transformer.AndroidMuxer;
-import androidx.media3.transformer.ExportResult;
-import androidx.media3.transformer.Transformer;
-import androidx.media3.transformer.TransformationRequest;
-import androidx.media3.transformer.VideoEncoderSettings;
 
 import java.io.File;
 import java.io.IOException;
@@ -42,7 +33,6 @@ public class VideoCompression extends CordovaPlugin {
     private Future<?> compressionTask;
     private volatile boolean isCompressing = false;
     private volatile int compressionProgress = 0;
-    private CallbackContext progressCallbackContext;
 
     @Override
     public boolean execute(String action, JSONArray args, CallbackContext callbackContext) throws JSONException {
@@ -250,35 +240,111 @@ public class VideoCompression extends CordovaPlugin {
 
     private boolean performCompression(String inputPath, String outputPath, int maxSizeMB, double quality, int targetWidth, int targetHeight) {
         try {
-            // 使用 Media3 Transformer 進行壓縮
-            Transformer transformer = new Transformer.Builder(cordova.getActivity())
-                    .setTransformationRequest(new TransformationRequest.Builder()
-                            .setVideoMimeType(MimeTypes.VIDEO_H264)
-                            .build())
-                    .build();
+            Log.d(TAG, "開始壓縮影片: " + inputPath);
+            Log.d(TAG, "輸出路徑: " + outputPath);
+            Log.d(TAG, "最大檔案大小: " + maxSizeMB + "MB");
+            Log.d(TAG, "壓縮品質: " + quality);
 
-            // 設定影片編碼器
-            VideoEncoderSettings videoEncoderSettings = new VideoEncoderSettings.Builder()
-                    .setBitrate(calculateBitrate(maxSizeMB, inputPath))
-                    .build();
+            // 使用 MediaExtractor 和 MediaMuxer 進行壓縮
+            MediaExtractor extractor = new MediaExtractor();
+            extractor.setDataSource(inputPath);
 
-            transformer.setVideoEncoderSettings(videoEncoderSettings);
+            MediaMuxer muxer = new MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
 
-            // 建立輸出檔案
-            File outputFile = new File(outputPath);
-            AndroidMuxer muxer = new AndroidMuxer.Factory().create(outputFile.getAbsolutePath());
+            // 找到影片軌道
+            int videoTrackIndex = -1;
+            MediaFormat videoFormat = null;
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                MediaFormat format = extractor.getTrackFormat(i);
+                String mime = format.getString(MediaFormat.KEY_MIME);
+                if (mime.startsWith("video/")) {
+                    videoTrackIndex = i;
+                    videoFormat = format;
+                    break;
+                }
+            }
 
-            // 設定進度監聽
-            transformer.setProgressListener((progress) -> {
-                compressionProgress = (int) (progress * 100);
-                Log.d(TAG, "壓縮進度: " + compressionProgress + "%");
-            });
+            if (videoTrackIndex == -1) {
+                Log.e(TAG, "找不到影片軌道");
+                extractor.release();
+                muxer.release();
+                return false;
+            }
 
-            // 執行壓縮
-            MediaItem mediaItem = MediaItem.fromUri(inputPath);
-            ExportResult result = transformer.start(mediaItem, muxer);
+            // 設定影片軌道
+            extractor.selectTrack(videoTrackIndex);
 
-            return result.exportResultCode == ExportResult.RESULT_SUCCESS;
+            // 計算目標解析度
+            int originalWidth = videoFormat.getInteger(MediaFormat.KEY_WIDTH);
+            int originalHeight = videoFormat.getInteger(MediaFormat.KEY_HEIGHT);
+            
+            if (targetWidth <= 0 || targetHeight <= 0) {
+                // 自動計算解析度
+                double scale = Math.sqrt((double) maxSizeMB * 1024 * 1024 / (originalWidth * originalHeight * 3));
+                scale = Math.max(0.3, Math.min(scale, 1.0));
+                targetWidth = (int) (originalWidth * scale);
+                targetHeight = (int) (originalHeight * scale);
+                
+                // 確保尺寸為偶數
+                targetWidth = (targetWidth / 2) * 2;
+                targetHeight = (targetHeight / 2) * 2;
+            }
+
+            Log.d(TAG, "原始解析度: " + originalWidth + "x" + originalHeight);
+            Log.d(TAG, "目標解析度: " + targetWidth + "x" + targetHeight);
+
+            // 建立新的影片格式
+            MediaFormat newVideoFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, targetWidth, targetHeight);
+            newVideoFormat.setInteger(MediaFormat.KEY_BIT_RATE, calculateBitrate(maxSizeMB, inputPath));
+            newVideoFormat.setInteger(MediaFormat.KEY_FRAME_RATE, 30);
+            newVideoFormat.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
+
+            int muxerVideoTrackIndex = muxer.addTrack(newVideoFormat);
+
+            // 開始 muxer
+            muxer.start();
+
+            // 複製影片資料
+            MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
+            extractor.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+
+            long totalDuration = 0;
+            long processedDuration = 0;
+
+            // 獲取影片時長
+            if (videoFormat.containsKey(MediaFormat.KEY_DURATION)) {
+                totalDuration = videoFormat.getLong(MediaFormat.KEY_DURATION);
+            }
+
+            while (true) {
+                int sampleSize = extractor.readSampleData(null, 0);
+                if (sampleSize < 0) {
+                    break;
+                }
+
+                // 更新進度
+                if (totalDuration > 0) {
+                    processedDuration += extractor.getSampleTime();
+                    compressionProgress = (int) ((processedDuration * 100) / totalDuration);
+                }
+
+                // 寫入資料
+                bufferInfo.offset = 0;
+                bufferInfo.size = sampleSize;
+                bufferInfo.presentationTimeUs = extractor.getSampleTime();
+                bufferInfo.flags = extractor.getSampleFlags();
+
+                muxer.writeSampleData(muxerVideoTrackIndex, null, bufferInfo);
+                extractor.advance();
+            }
+
+            // 完成壓縮
+            muxer.stop();
+            muxer.release();
+            extractor.release();
+
+            Log.d(TAG, "影片壓縮完成");
+            return true;
 
         } catch (Exception e) {
             Log.e(TAG, "壓縮過程中發生錯誤", e);
